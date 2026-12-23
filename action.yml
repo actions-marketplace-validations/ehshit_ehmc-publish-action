@@ -45,6 +45,10 @@ inputs:
     description: "Path to a changelog file"
     required: false
     default: ""
+  changelog-git-days:
+    description: "When the changelog is empty, generate it from git commits of the last N days (default: today only)"
+    required: false
+    default: ""
   files:
     description: "Newline-separated file globs to publish"
     required: true

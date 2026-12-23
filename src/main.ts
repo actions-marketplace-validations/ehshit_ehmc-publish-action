@@ -1,5 +1,6 @@
-import { promises as fs, appendFileSync } from "fs";
+import { promises as fs, appendFileSync, existsSync } from "fs";
 import * as path from "path";
+import { execFileSync } from "child_process";
 
 interface Dependency {
   modrinth?: {
@@ -146,6 +147,35 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function warn(message: string): void {
+  const escaped = message
+    .replace(/%/g, "%25")
+    .replace(/\r/g, "%0D")
+    .replace(/\n/g, "%0A");
+  console.log(`::warning title=Changelog::${escaped}`);
+}
+
+function git(args: string[]): string | undefined {
+  try {
+    return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return undefined;
+  }
+}
+
+function changelogFromGit(days?: number): string {
+  if (!existsSync(path.join(process.cwd(), ".git"))) return "";
+  const head = git(["rev-parse", "--verify", "HEAD"]);
+  if (!head) return "";
+  const since = days && days > 0 ? `${days} days ago` : "midnight";
+  const server = process.env.GITHUB_SERVER_URL || "https://github.com";
+  const repo = process.env.GITHUB_REPOSITORY || "";
+  const format = repo
+    ? `- %s ([%h](${server}/${repo}/commit/%H))`
+    : "- %s (%h)";
+  return git(["log", `--since=${since}`, `--pretty=format:${format}`, "--reverse"]) || "";
+}
+
 async function fetchWithRetry(
   url: string,
   init: RequestInit,
@@ -290,7 +320,23 @@ async function loadConfig(): Promise<PublishConfig> {
   let changelog = getInput("changelog");
   const changelogFile = getInput("changelog-file");
   if (!changelog && changelogFile) {
-    changelog = await fs.readFile(changelogFile, "utf8");
+    try {
+      changelog = await fs.readFile(changelogFile, "utf8");
+    } catch {
+      warn(`changelog-file not found or unreadable: ${changelogFile}`);
+    }
+  }
+  if (!changelog.trim()) {
+    const daysRaw = getInput("changelog-git-days");
+    const days = /^\d+$/.test(daysRaw) ? Number(daysRaw) : undefined;
+    const windowLabel = days && days > 0 ? `last ${days} days` : "today";
+    info(`Changelog is empty, trying to generate one from git history (${windowLabel})`);
+    changelog = changelogFromGit(days);
+    if (!changelog) {
+      warn(`No changelog available: empty input, empty changelog-file, and no git commits ${windowLabel}`);
+    } else {
+      info(`Generated changelog from git history (${windowLabel}, ${changelog.split("\n").length} lines)`);
+    }
   }
 
   return {
