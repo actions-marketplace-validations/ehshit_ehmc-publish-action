@@ -139,6 +139,7 @@ jobs:
 | `name` | no | `version` | Display name. |
 | `changelog` | no | `""` | Changelog text. |
 | `changelog-file` | no | `""` | Changelog file path, when `changelog` is empty. |
+| `changelog-git-days` | no | `""` | When changelog is empty, generate from git commits from the last N days (`""` = today only). |
 | `files` | yes | | Newline-separated globs for files to publish. |
 | `primary-file` | no | first match | Primary file path or basename. |
 | `game-versions` | no | `""` | Newline/comma-separated game versions. |
